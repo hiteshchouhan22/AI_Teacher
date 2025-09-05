@@ -2,6 +2,8 @@
 
 An interactive 3D Japanese language learning application with AI-powered conversation and text-to-speech.
 
+![Demo](image.png)
+
 ## Model Swapping Guide
 
 ### Easy Model Replacement
