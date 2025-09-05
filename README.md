@@ -1,7 +1,3 @@
-![Video Thumbnail](https://img.youtube.com/vi/_bi4Ol0QEL4/maxresdefault.jpg)
-
-[Video tutorial](https://youtu.be/_bi4Ol0QEL4)
-
 # AI Japanese Language Teacher
 
 An interactive 3D Japanese language learning application with AI-powered conversation and text-to-speech.
@@ -47,7 +43,3 @@ Edit `/src/config/models.js` to:
 Teachers are automatically positioned near the board in both classroom layouts:
 - **Default classroom**: Teacher stands to the left of the board
 - **Alternative classroom**: Teacher positioned appropriately for the rotated layout
-
-## Deploy on Elestio
-
-The easiest way to deploy your Next.js app is to use the [Elestio Platform](https://ellest.io).

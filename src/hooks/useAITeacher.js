@@ -76,46 +76,51 @@ export const useAITeacher = create((set, get) => ({
       currentMessage: message,
     }));
 
-    if (!message.audioPlayer) {
-      set(() => ({
-        loading: true,
-      }));
-      
-      // Get teacher voice name from config
-      const teacherConfig = modelConfig.teachers[get().teacher];
-      const voiceName = teacherConfig?.voiceName || get().teacher;
-      
-      // Get TTS
-      const audioRes = await fetch(
-        `/api/tts?teacher=${voiceName}&text=${message.answer.japanese
-          .map((word) => word.word)
-          .join(" ")}`
-      );
-      const audio = await audioRes.blob();
-      const visemes = JSON.parse(await audioRes.headers.get("visemes"));
-      const audioUrl = URL.createObjectURL(audio);
-      const audioPlayer = new Audio(audioUrl);
+    // Get Japanese text
+    const text = Array.isArray(message.answer.japanese)
+      ? message.answer.japanese.map((word) => word.word).join(" ")
+      : "";
+    console.log("[TTS Client] Requesting TTS for:", text);
 
-      message.visemes = visemes;
-      message.audioPlayer = audioPlayer;
-      message.audioPlayer.onended = () => {
-        set(() => ({
-          currentMessage: null,
-        }));
-      };
+    // Fetch Deepgram TTS audio and play
+    try {
+      const audioRes = await fetch(`/api/tts?text=${encodeURIComponent(text)}`);
+      console.log("[TTS Client] Response status:", audioRes.status);
+      if (audioRes.headers.get("Content-Type") === "application/json") {
+        const error = await audioRes.json();
+        console.error("[TTS Client] Error from TTS API:", error);
+        set(() => ({ currentMessage: null }));
+        return;
+      }
+      const audio = await audioRes.blob();
+      console.log("[TTS Client] Audio blob size:", audio.size);
+      const audioUrl = URL.createObjectURL(audio);
+      let audioPlayer;
+      try {
+        audioPlayer = new Audio(audioUrl);
+        audioPlayer.onended = () => {
+          set(() => ({
+            currentMessage: null,
+          }));
+        };
+        audioPlayer.play();
+      } catch (err) {
+        // If browser cannot play WAV, show a download link
+        console.error("[TTS Client] Audio playback failed, providing download link.", err);
+        const link = document.createElement('a');
+        link.href = audioUrl;
+        link.download = 'tts.wav';
+        link.textContent = 'Download TTS Audio';
+        document.body.appendChild(link);
+        setTimeout(() => document.body.removeChild(link), 10000);
+        set(() => ({ currentMessage: null }));
+      }
+    } catch (err) {
+      console.error("[TTS Client] Exception:", err);
       set(() => ({
-        loading: false,
-        messages: get().messages.map((m) => {
-          if (m.id === message.id) {
-            return message;
-          }
-          return m;
-        }),
+        currentMessage: null,
       }));
     }
-
-    message.audioPlayer.currentTime = 0;
-    message.audioPlayer.play();
   },
   stopMessage: (message) => {
     message.audioPlayer.pause();

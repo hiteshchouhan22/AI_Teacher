@@ -1,8 +1,23 @@
 import OpenAI from "openai";
 
-const openai = new OpenAI({
-  apiKey: process.env["OPENAI_API_KEY"], // This is the default and can be omitted
-});
+// Gemini AI (Google Generative Language API)
+const GEMINI_API_KEY = process.env["GEMINI_API_KEY"];
+
+async function geminiGenerateContent(prompt) {
+  console.log("[Gemini API] Request prompt:", prompt);
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+    }
+  );
+  console.log("[Gemini API] Response status:", response.status);
+  const data = await response.json();
+  console.log("[Gemini API] Response data:", data);
+  return data;
+}
 
 const formalExample = {
   japanese: [
@@ -112,63 +127,23 @@ export async function GET(req) {
 
   const speech = req.nextUrl.searchParams.get("speech") || "formal";
   const speechExample = speech === "formal" ? formalExample : casualExample;
-
-  const chatCompletion = await openai.chat.completions.create({
-    messages: [
-      {
-        role: "system",
-        content: `You are a Japanese language teacher. 
-Your student asks you how to say something from english to japanese.
-You should respond with: 
-- english: the english version ex: "Do you live in Japan?"
-- japanese: the japanese translation in split into words ex: ${JSON.stringify(
-          speechExample.japanese
-        )}
-- grammarBreakdown: an explanation of the grammar structure per sentence ex: ${JSON.stringify(
-          speechExample.grammarBreakdown
-        )}
-`,
-      },
-      {
-        role: "system",
-        content: `You always respond with a JSON object with the following format: 
-        {
-          "english": "",
-          "japanese": [{
-            "word": "",
-            "reading": ""
-          }],
-          "grammarBreakdown": [{
-            "english": "",
-            "japanese": [{
-              "word": "",
-              "reading": ""
-            }],
-            "chunks": [{
-              "japanese": [{
-                "word": "",
-                "reading": ""
-              }],
-              "meaning": "",
-              "grammar": ""
-            }]
-          }]
-        }`,
-      },
-      {
-        role: "user",
-        content: `How to say ${
-          req.nextUrl.searchParams.get("question") ||
-          "Have you ever been to Japan?"
-        } in Japanese in ${speech} speech?`,
-      },
-    ],
-    // model: "gpt-4-turbo-preview", // https://platform.openai.com/docs/models/gpt-4-and-gpt-4-turbo
-    model: "gpt-3.5-turbo", // https://help.openai.com/en/articles/7102672-how-can-i-access-gpt-4
-    response_format: {
-      type: "json_object",
-    },
-  });
-  console.log(chatCompletion.choices[0].message.content);
-  return Response.json(JSON.parse(chatCompletion.choices[0].message.content));
+  // Compose prompt for Gemini
+  const question = req.nextUrl.searchParams.get("question") || "Have you ever been to Japan?";
+  const prompt = `You are a Japanese language teacher.\nYour student asks you how to say something from English to Japanese.\nYou should respond with:\n- english: the english version ex: \"Do you live in Japan?\"\n- japanese: the japanese translation split into words ex: ${JSON.stringify(speechExample.japanese)}\n- grammarBreakdown: an explanation of the grammar structure per sentence ex: ${JSON.stringify(speechExample.grammarBreakdown)}\nYou always respond with a JSON object with the following format: {\n  \"english\": \"\",\n  \"japanese\": [{\n    \"word\": \"\",\n    \"reading\": \"\"\n  }],\n  \"grammarBreakdown\": [{\n    \"english\": \"\",\n    \"japanese\": [{\n      \"word\": \"\",\n      \"reading\": \"\"\n    }],\n    \"chunks\": [{\n      \"japanese\": [{\n        \"word\": \"\",\n        \"reading\": \"\"\n      }],\n      \"meaning\": \"\",\n      \"grammar\": \"\"\n    }]\n  }]\n}\nHow to say ${question} in Japanese in ${speech} speech?`;
+  const geminiResponse = await geminiGenerateContent(prompt);
+  // Gemini returns a different structure, so extract the text
+  let result = {};
+  try {
+    let text = geminiResponse.candidates?.[0]?.content?.parts?.[0]?.text;
+    console.log("[Gemini API] Extracted text:", text);
+    if (text && text.startsWith('```json')) {
+      text = text.replace(/^```json|```$/g, '').trim();
+    }
+    result = JSON.parse(text);
+  } catch (e) {
+    console.error("[Gemini API] Failed to parse response:", e, geminiResponse);
+    result = { error: "Failed to parse Gemini response", raw: geminiResponse };
+  }
+  console.log("[Gemini API] Final result:", result);
+  return Response.json(result);
 }
